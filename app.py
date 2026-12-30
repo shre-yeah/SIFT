@@ -165,17 +165,18 @@ def citation_block_html(citations):
     return f'<div class="nt-sources">{"".join(rows)}</div>'
 
 
-def render_turn(question, answer):
+def render_turn(question, mode, answer):
     st.markdown(
-        f'<div class="nt-question">You asked — {html.escape(question)}</div>',
+        f'<div class="nt-question">You asked — {html.escape(question)} · {html.escape(mode)}</div>',
         unsafe_allow_html=True,
     )
 
     if answer.get("abstained"):
-        st.markdown(
-            '<p class="nt-abstain">The documents don’t cover this directly — no answer given.</p>',
-            unsafe_allow_html=True,
-        )
+        reason = html.escape(answer.get("answer") or "The documents don’t cover this directly.")
+        st.markdown(f'<p class="nt-abstain">{reason}</p>', unsafe_allow_html=True)
+        if answer.get("caveats"):
+            caveat_text = html.escape(" ".join(answer["caveats"]))
+            st.markdown(f'<p class="nt-caveat">{caveat_text}</p>', unsafe_allow_html=True)
         return
 
     answer_html = style_citation_markers(html.escape(answer["answer"]))
@@ -203,28 +204,38 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+MODE_LABELS = {
+    "Vector (meaning)": "vector",
+    "Keyword (exact match)": "keyword",
+    "Hybrid (both)": "hybrid",
+}
+
 with st.sidebar:
     st.markdown('<div class="nt-section-heading">Documents loaded</div>', unsafe_allow_html=True)
     rows = "".join(f"{name} — {count} chunks<br>" for name, count in get_loaded_documents())
     st.markdown(f'<div class="nt-docs-list">{rows}</div>', unsafe_allow_html=True)
 
+    st.markdown('<div class="nt-section-heading">Retrieval mode</div>', unsafe_allow_html=True)
+    mode_label = st.radio("Retrieval mode", options=list(MODE_LABELS.keys()), label_visibility="collapsed")
+    mode = MODE_LABELS[mode_label]
+
 if "history" not in st.session_state:
     st.session_state.history = []
 
-for past_question, past_answer in st.session_state.history:
-    render_turn(past_question, past_answer)
+for past_question, past_mode, past_answer in st.session_state.history:
+    render_turn(past_question, past_mode, past_answer)
 
 question = st.chat_input("Ask a question")
 if question:
     answer = None
     with st.spinner("Reading the documents…"):
         try:
-            response = requests.post(API_URL, json={"text": question}, timeout=60)
+            response = requests.post(API_URL, json={"text": question, "mode": mode}, timeout=60)
             response.raise_for_status()
             answer = response.json()
         except requests.exceptions.RequestException as e:
             st.error(f"Couldn't reach the API — is `uvicorn api:app` running? ({e})")
 
     if answer is not None:
-        st.session_state.history.append((question, answer))
+        st.session_state.history.append((question, mode, answer))
         st.rerun()

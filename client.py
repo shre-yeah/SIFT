@@ -55,21 +55,30 @@ def error_answer(message):
     )
 
 
-def generate_answer(question):
-    try: 
+def generate_answer(question, mode="vector"):
+    try:
 
-        documents, metadatas, distances = retrieve(question)
+        if mode == "keyword":
+            from hybrid import bm25_search
+            documents, metadatas = bm25_search(question)
+        elif mode == "hybrid":
+            from hybrid import hybrid_search
+            documents, metadatas = hybrid_search(question)
+        elif mode == "vector":
+            documents, metadatas, distances = retrieve(question)
 
-        best_distance = min(distances)
-        if best_distance > ABSTAIN_THRESHOLD:
-            print(f"Abstained: closest match was too weak (distance={best_distance:.2f} > threshold={ABSTAIN_THRESHOLD}).")
-            return Answer(
-                answer="I couldn't find anything in the documents that answers this question.",
-                confidence="low",
-                citations=[],
-                caveats=[f"Best retrieval distance was {best_distance:.2f}, above the {ABSTAIN_THRESHOLD} threshold."],
-                abstained=True,
-            )
+            best_distance = min(distances)
+            if best_distance > ABSTAIN_THRESHOLD:
+                print(f"Abstained: closest match was too weak (distance={best_distance:.2f} > threshold={ABSTAIN_THRESHOLD}).")
+                return Answer(
+                    answer="I couldn't find anything in the documents that answers this question.",
+                    confidence="low",
+                    citations=[],
+                    caveats=[f"Best retrieval distance was {best_distance:.2f}, above the {ABSTAIN_THRESHOLD} threshold."],
+                    abstained=True,
+                )
+        else:
+            return error_answer(f"Unknown retrieval mode: '{mode}'.")
 
         user_prompt = build_user_prompt(question, documents, metadatas)
         response  = client.chat.completions.parse (

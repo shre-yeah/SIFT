@@ -23,4 +23,9 @@ langchain-openai
 #pdf stuff
 pypdf
 
+#hybrid retrieval (local, no api needed)
+rank-bm25
+
+requests
+
 
